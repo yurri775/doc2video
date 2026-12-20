@@ -29,6 +29,10 @@ synchronised `.srt` file, rendered entirely offline in a few seconds.
 
 Intermediate files stay in `<output>.work/` so they can be inspected.
 
+The Python 3.12 GitHub Actions job renders the example with the silent voice.
+Download the MP4, timed SRT and ffprobe report from the `offline-video-demo`
+artifact after the workflow succeeds.
+
 ## Install
 
 ```bash

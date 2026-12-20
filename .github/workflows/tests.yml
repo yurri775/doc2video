@@ -1,16 +1,52 @@
 name: tests
 on: [push, pull_request]
+
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         python-version: ["3.10", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: ${{ matrix.python-version }}
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest -q
+      - name: Render and verify the offline demo
+        if: matrix.python-version == '3.12'
+        shell: bash
+        run: |
+          mkdir -p ci-demo
+          python -m doc2video examples/pods.md -o ci-demo/pods.mp4 --voice silent
+          ffprobe -v error -show_entries format=duration:stream=codec_type -of json ci-demo/pods.mp4 > ci-demo/probe.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          directory = Path("ci-demo")
+          probe = json.loads((directory / "probe.json").read_text(encoding="utf-8"))
+          streams = {stream["codec_type"] for stream in probe["streams"]}
+          if not {"audio", "video"} <= streams or float(probe["format"]["duration"]) <= 0:
+              raise SystemExit("Expected video and audio tracks and a positive duration")
+          if "-->" not in (directory / "pods.srt").read_text(encoding="utf-8"):
+              raise SystemExit("Expected timed subtitles")
+          PY
+      - name: Upload the verified demo
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: offline-video-demo
+          path: |
+            ci-demo/pods.mp4
+            ci-demo/pods.srt
+            ci-demo/probe.json
+          if-no-files-found: error
